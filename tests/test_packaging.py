@@ -372,8 +372,16 @@ class DependencyAndNoticeTests(unittest.TestCase):
             "cryptography",
             "51.0.1",
             "48.0.1",
+            "GHSA-g6cj-pr64-35w5",
+            "GHSA-m2h6-j472-rp4c",
+            "GHSA-jwv3-5hgf-82ww",
             "@wonderwhy-er/desktop-commander",
             "0.3.7",
+            "0.12.5",
+            "11.1.1",
+            "15.0.9",
+            "3.25.76",
+            "GHSA-mrhx-c7xc-m3w5",
             "@steipete/oracle",
             "0.18.0",
         ):
@@ -383,10 +391,49 @@ class DependencyAndNoticeTests(unittest.TestCase):
         self.assertEqual(package["license"], "MIT")
         self.assertEqual(package["engines"]["node"], ">=22.12.0")
         self.assertEqual(package["dependencies"]["@wonderwhy-er/desktop-commander"], "0.3.7")
+        self.assertEqual(
+            package["overrides"],
+            {
+                "unzipper": "0.12.5",
+                "uuid": "11.1.1",
+                "archiver-utils": {"glob": "15.0.9"},
+                "zip-stream": {"archiver-utils": {"glob": "15.0.9"}},
+            },
+        )
         self.assertEqual(lock["packages"][""]["license"], "MIT")
         self.assertEqual(
             lock["packages"]["node_modules/@wonderwhy-er/desktop-commander"]["version"], "0.3.7"
         )
+        self.assertEqual(lock["packages"]["node_modules/unzipper"]["version"], "0.12.5")
+        self.assertEqual(lock["packages"]["node_modules/uuid"]["version"], "11.1.1")
+        self.assertEqual(lock["packages"]["node_modules/glob"]["version"], "14.0.9")
+        self.assertEqual(
+            lock["packages"]["node_modules/archiver-utils/node_modules/glob"]["version"], "15.0.9"
+        )
+        self.assertEqual(
+            lock["packages"]["node_modules/zip-stream/node_modules/archiver-utils"]["version"], "3.0.4"
+        )
+        self.assertEqual(
+            lock["packages"]["node_modules/zip-stream/node_modules/glob"]["version"], "15.0.9"
+        )
+        self.assertEqual(lock["packages"]["node_modules/zod"]["version"], "3.25.76")
+        for removed in ("node_modules/rimraf", "node_modules/fstream", "node_modules/buffers"):
+            self.assertNotIn(removed, lock["packages"])
+        for name, entry in lock["packages"].items():
+            if not name:
+                continue
+            self.assertTrue(entry.get("resolved", "").startswith("https://registry.npmjs.org/"), name)
+            self.assertTrue(entry.get("integrity", "").startswith("sha512-"), name)
+            package_name = name.rsplit("node_modules/", 1)[-1]
+            if package_name not in {"unzipper", "uuid", "glob"}:
+                continue
+            parts = tuple(int(part) for part in entry["version"].split("-", 1)[0].split("."))
+            if package_name == "unzipper":
+                self.assertGreaterEqual(parts, (0, 12, 5), name)
+            elif package_name == "uuid":
+                self.assertGreaterEqual(parts, (11, 1, 1), name)
+            elif package_name == "glob":
+                self.assertGreater(parts, (14, 0, 5), name)
         self.assertEqual(desktop_commander.EXPECTED_VERSION, "0.3.7")
         oracle_package = json.loads((ROOT / "integrations/oracle/package.json").read_text(encoding="utf-8"))
         oracle_lock = json.loads((ROOT / "integrations/oracle/package-lock.json").read_text(encoding="utf-8"))

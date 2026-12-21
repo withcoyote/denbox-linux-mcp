@@ -2,7 +2,7 @@
 
 Status: accepted optional local-only capability module for Denbox v3
 
-Pinned dependency: `@wonderwhy-er/desktop-commander@0.3.7` (upgraded from 0.2.47 on 2026-12-21)
+Pinned dependency: `@wonderwhy-er/desktop-commander@0.3.7` (upgraded from 0.2.47 on 2026-12-21; transitive zip-parser, UUID and glob advisories remediated with reviewed lockfile overrides on 2026-12-21)
 
 ## Decision
 
@@ -225,7 +225,8 @@ smokes. Review notes for 0.3.7:
   used and `read_file` PNG/DOCX calls succeeded under Node 22.23.4 with a
   disposable HOME, closed loopback proxy and the committed config fields.
 
-`npm audit --omit=dev --package-lock-only` at acceptance:
+`npm audit --omit=dev --package-lock-only` at acceptance and 2026-12-21
+remediation:
 
 - **0.2.47 (historical):** 59 vulnerabilities — 2 critical (`cross-spawn`,
   `proxy-addr`), 45 high, 12 moderate.
@@ -239,13 +240,38 @@ smokes. Review notes for 0.3.7:
     dependencies;
   - moderate: `archiver`, `archiver-utils`, `glob`, `rimraf`, `uuid`,
     `zip-stream`.
+- **0.3.7 with reviewed overrides (2026-12-21): 2 vulnerabilities — 0 critical,
+  2 high, 0 moderate.** `package.json` overrides pin `unzipper` 0.12.5 (fixes
+  GHSA-2756-j7rr-9464 and removes the `fstream`/`rimraf` chain), `uuid` 11.1.1
+  (fixes GHSA-w5hq-g745-h8pq), and nested `glob` 15.0.9 under `archiver-utils`
+  2.1.0 and `zip-stream` 4.1.1's `archiver-utils` 3.0.4 (fixes
+  GHSA-c6wh-w8c3-cv3g and clears `archiver`, `archiver-utils`, `glob` and
+  `zip-stream`). The direct `glob` dependency remains 14.0.9, above the
+  advisory's `<=14.0.5` range. The remaining findings are `zod` 3.25.76
+  (GHSA-mrhx-c7xc-m3w5, fixed only in `zod>=4.6.6`) and the direct
+  `@wonderwhy-er/desktop-commander` package propagated through `zod`.
+  - `zod` 3.25.76 is the fixed upstream 3.x line's end: no patched 3.x release
+    exists, Desktop Commander 0.3.7 is the latest stable package (0.3.8-alpha
+    and 0.3.9-alpha still declare `zod ^3.24.1`), and forcing `zod` 4.6.7 was
+    tested and rejected: Desktop Commander's `zod-to-json-schema` conversion
+    then emitted empty schemas for all tools, and MCP `list_tools` failed
+    schema validation because `inputSchema.type` was missing.
+  - The residual stays mitigated by the read-only `read_file`-only adapter
+    surface and the owner's validated, bounded rich-read arguments. Revisit
+    when upstream ships a zod 4-compatible release; do not silence the
+    advisory or force an incompatible major.
+  - Local compatibility evidence for the overrides under Node 22.23.4:
+    `npm ci --ignore-scripts`, `npm ls`, `read_file` PNG/DOCX/XLSX calls with
+    all 25 tool schemas intact, ExcelJS XLSX write/read roundtrip, and an
+    `archiver` directory zip plus `unzipper.Open.file` smoke passed. The Linux
+    acceptance gate must be rerun at the updated commit before release.
 
 The adapter remains explicit, optional, local-only, proxy-constrained for
 proxy-aware HTTP(S), and outside the critical path. It is not an OS-level
 network sandbox and must not be invoked automatically on hostile documents.
-Version changes require source review, behavioral smokes, a new lockfile audit,
-and an updated acceptance receipt; `npm audit fix` is not an accepted upgrade
-procedure.
+Version changes and lockfile overrides require source review, behavioral
+smokes, a new lockfile audit, and an updated acceptance receipt; `npm audit fix`
+is not an accepted upgrade procedure.
 
 ## Rollback
 

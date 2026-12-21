@@ -76,12 +76,15 @@ checks by linking `runtime`.
 the hash-locked requirements without upgrading pip. `requirements.in` lists
 the direct pins; `requirements.txt` is the hash-locked universal resolution
 (cryptography 51.0.1 on Linux, with a documented 48.0.1 compatibility pin for
-macOS x86_64). `pyproject.toml` plus `MANIFEST.in` build an sdist and wheel:
+macOS x86_64 that retains three disclosed advisories because newer cryptography
+releases publish arm64-only macOS wheels). `pyproject.toml` plus `MANIFEST.in`
+build an sdist and wheel:
 runtime UI resources, docs, registry example, integration templates and helper
 scripts install under `share/denbox` and are resolved from there when the
 package is installed outside a source checkout. Direct Desktop Commander and
-Oracle dependency graphs are locked in `integrations/desktop-commander/` (0.3.7)
-and `integrations/oracle/` (0.18.0).
+Oracle dependency graphs are locked in `integrations/desktop-commander/` (0.3.7
+with reviewed lockfile overrides for `unzipper`, `uuid` and nested `glob`) and
+`integrations/oracle/` (0.18.0).
 
 `scripts/install-user-runtime.sh` manages the optional ChatGPT Pro Chrome
 service. It requires a verified release at `/opt/denbox-v3/current`, execution
@@ -103,10 +106,12 @@ provisioned host: Python compilation of every runtime module, shell syntax,
 the test suite, dependency lock/config-hash/Oracle checks, an inline MCP
 catalog/preview smoke, and `systemd-analyze verify` when available.
 `scripts/verify-acceptance.sh` adds the Desktop Commander smokes and staged
-installation checks. Those checks passed on a disposable Ubuntu 24.04 host:
-`scripts/verify.sh` and `scripts/verify-acceptance.sh` exited 0, 365 tests
-passed twice, `systemd-analyze verify` passed all 11 rewritten units, and
-Desktop Commander smokes passed 10/10. Live systemd installation/enabling,
+installation checks. Those checks passed on a disposable Ubuntu 24.04 host at
+the baseline source snapshot: `scripts/verify.sh` and
+`scripts/verify-acceptance.sh` exited 0, 365 tests passed twice,
+`systemd-analyze verify` passed all 11 rewritten units, and Desktop Commander
+smokes passed 10/10. The dependency-remediation follow-up requires the same
+Linux gate rerun before release. Live systemd installation/enabling,
 release-builder/install-proof execution and live tunnel provisioning remain
 unverified.
 
@@ -506,7 +511,10 @@ In this edition (`3.0.0-alpha.24`):
 - On a disposable Ubuntu 24.04 host, the Linux host suite (365 tests, passed
   twice), `scripts/verify.sh`, `scripts/verify-acceptance.sh`,
   `systemd-analyze verify` (all 11 rewritten units) and Desktop Commander
-  smokes (10/10) passed for this release line. Live systemd
+  smokes (10/10) passed for the baseline release source snapshot. The
+  dependency-remediation follow-up changes the Desktop Commander lockfile
+  overrides, notices/docs and packaging assertions; the same Linux gate must be
+  rerun at that commit before release. Live systemd
   installation/enabling, executing the release-builder/proof/install flow, and
   live `tunnel-client`/Platform/ChatGPT provisioning remain unverified; treat
   live deployment as unverified until checked on a disposable Linux host.
@@ -520,16 +528,21 @@ In this edition (`3.0.0-alpha.24`):
   Node.js `>=22.12.0` on a safe system PATH; `health()` reports
   `node_available`/`node_executable` and the wrapper requires the adapter to
   pass the validated executable. Its 0.3.7 lockfile audit on 2026-12-21
-  reported 10 advisories (0 critical, 4 high, 6 moderate: `exceljs`,
-  `unzipper`, `zod` and the direct package; plus moderate `archiver`,
-  `archiver-utils`, `glob`, `rimraf`, `uuid`, `zip-stream`). The read-only
-  adapter does not expose the Zip Slip write path and bounds rich-read
-  arguments. See [DESKTOP_COMMANDER_LOCAL.md](DESKTOP_COMMANDER_LOCAL.md).
+  originally reported 10 advisories (0 critical, 4 high, 6 moderate); reviewed
+  overrides pin `unzipper` 0.12.5, `uuid` 11.1.1 and nested `glob` 15.0.9,
+  clearing 8 findings including `exceljs`, `unzipper`, `archiver`,
+  `archiver-utils`, `zip-stream`, `rimraf` and `glob`. Two high findings remain:
+  `zod` 3.25.76 (GHSA-mrhx-c7xc-m3w5, fixed only in `zod>=4.6.6`) and the
+  direct package propagated through `zod`. Forcing `zod` 4.6.7 was tested and
+  rejected because it empties Desktop Commander's MCP tool input schemas; the
+  read-only adapter exposes only `read_file` and bounds rich-read arguments.
+  See [DESKTOP_COMMANDER_LOCAL.md](DESKTOP_COMMANDER_LOCAL.md).
 - macOS x86_64 uses the documented cryptography 48.0.1 compatibility pin,
-  which retains three advisories fixed in newer releases; the Linux target pin
-  is 51.0.1. The optional Oracle 0.18.0 lockfile had 0 advisories at snapshot
-  time but declares Node `>=24`; runtime compatibility beyond `--version` is
-  untested.
+  which retains three advisories fixed in 49.0.0/50.0.0+ because newer
+  cryptography releases publish arm64-only macOS wheels; the Linux target pin
+  is 51.0.1 and is clean. The optional Oracle 0.18.0 lockfile had 0 advisories
+  at the 2026-12-21 snapshot but declares Node `>=24`; runtime compatibility
+  beyond `--version` is untested.
 - Root broker policy and grants have no shipped CLI wrapper; root administrators
   edit `/etc/denbox/broker-policy.yaml` and mint grants through
   `broker_policy.mint_grant`. No first-host installer, account/group creation,
