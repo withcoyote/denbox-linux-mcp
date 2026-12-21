@@ -78,9 +78,20 @@ package = json.loads(Path("integrations/desktop-commander/package.json").read_te
 lock = json.loads(Path("integrations/desktop-commander/package-lock.json").read_text())
 version = desktop_commander.EXPECTED_VERSION
 assert package["dependencies"]["@wonderwhy-er/desktop-commander"] == version
+assert package["overrides"] == {
+    "unzipper": "0.12.5",
+    "uuid": "11.1.1",
+    "archiver-utils": {"glob": "15.0.9"},
+    "zip-stream": {"archiver-utils": {"glob": "15.0.9"}},
+}
 assert lock["packages"][""]["dependencies"]["@wonderwhy-er/desktop-commander"] == version
 resolved = lock["packages"]["node_modules/@wonderwhy-er/desktop-commander"]["version"]
 assert resolved == version, resolved
+assert lock["packages"]["node_modules/unzipper"]["version"] == "0.12.5"
+assert lock["packages"]["node_modules/uuid"]["version"] == "11.1.1"
+assert lock["packages"]["node_modules/archiver-utils/node_modules/glob"]["version"] == "15.0.9"
+assert lock["packages"]["node_modules/zip-stream/node_modules/archiver-utils"]["version"] == "3.0.4"
+assert lock["packages"]["node_modules/zip-stream/node_modules/glob"]["version"] == "15.0.9"
 config_path = Path("integrations/desktop-commander/config.json")
 config = json.loads(config_path.read_text())
 assert config["version"] == version

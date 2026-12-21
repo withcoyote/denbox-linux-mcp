@@ -32,8 +32,9 @@ catalog in process: it starts no services, executes no commands, needs no
 login, and does not contact ChatGPT or a tunnel.
 
 `requirements.in` lists the direct Python pins; `requirements.txt` is the
-hash-locked resolution (cryptography 51.0.1 on Linux, with a 48.0.1 fallback
-only for macOS x86_64 where newer wheels are unavailable). `scripts/bootstrap.sh`
+hash-locked resolution (cryptography 51.0.1 on Linux, with a disclosed 48.0.1
+fallback only for macOS x86_64 where newer wheels are unavailable and that
+fallback retains three advisories fixed in 49.0.0/50.0.0+). `scripts/bootstrap.sh`
 installs from the same file without upgrading pip. Optional Node integrations
 are pinned separately in `integrations/desktop-commander/package-lock.json`
 and `integrations/oracle/package-lock.json`.
@@ -153,7 +154,9 @@ Denbox is designed for one trusted owner on one Linux workstation. Read
   and its committed `blockedCommands` list, with telemetry and hosted relay
   disabled. It is a guardrail, not an OS sandbox, and runs as the owner account
   with a validated root-owned Node.js `>=22.12.0` executable. Its pinned 0.3.7
-  lockfile retains documented point-in-time `npm audit` findings; see
+  lockfile uses reviewed overrides for `unzipper`, `uuid` and nested `glob`,
+  leaving one documented high-severity `zod` advisory that cannot be fixed
+  without an upstream compatible release; see
   [docs/DESKTOP_COMMANDER_LOCAL.md](docs/DESKTOP_COMMANDER_LOCAL.md).
 - **systemd templates.** The units apply `ProtectSystem=strict`,
   `NoNewPrivileges=yes`, memory/task limits and, on gateway/tunnel/broker only,
@@ -168,8 +171,11 @@ suite and Desktop Commander smokes passed on a disposable Ubuntu 24.04 host:
 all 365 tests passed twice, `scripts/verify.sh` and
 `scripts/verify-acceptance.sh` exited 0, `systemd-analyze verify` passed all 11
 rewritten units, and fresh-process Desktop Commander DOCX smoke passed 10/10.
-Live systemd installation/enabling, the release-builder/install-proof flow and
-live `tunnel-client`/Platform/ChatGPT provisioning remain unverified.
+The dependency-remediation follow-up updates the Desktop Commander lockfile
+overrides, notices/docs and packaging assertions; the same Linux gate must be
+rerun at that commit before release. Live systemd installation/enabling, the
+release-builder/install-proof flow and live `tunnel-client`/Platform/ChatGPT
+provisioning remain unverified.
 
 The portable quickstart above is the supported first run. The host-specific
 suite needs an isolated Linux machine with Python 3.12, `tmux`, an `owner`

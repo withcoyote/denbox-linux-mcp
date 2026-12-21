@@ -1055,7 +1055,8 @@ cache, and history are call-local; `PATH` is limited to validated root-owned
 system executable directories; a validated root-owned Node.js executable
 (`>=22.12.0`) is passed explicitly as `DENBOX_DESKTOP_COMMANDER_NODE`; and
 ambient account and injection variables are absent. The pinned package is
-0.3.7, whose point-in-time lockfile audit retains documented residual findings. Telemetry and onboarding are disabled, and proxy-aware HTTP(S) is
+0.3.7, whose remediated lockfile retains one documented residual `zod` advisory
+pending an upstream compatible release. Telemetry and onboarding are disabled, and proxy-aware HTTP(S) is
 forced to a closed loopback proxy; this does not claim OS-level egress
 isolation. Calls are serialized with a crash-safe cross-process lock whose wait
 is included in the caller's timeout, and each call uses a fresh stdio
