@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage:
+  denbox-oracle-browser-agent --model MODEL --thinking-time LEVEL \
+    --model-strategy select|current --max-concurrent-tabs 1|2 \
+    --slug SLUG --result FILE --file FILE [--file FILE ...]
+
+The prompt is read from standard input. This runner is browser-only and never
+uses an OpenAI API key.
+EOF
+}
+
+model=""
+thinking_time=""
+model_strategy=""
+max_concurrent_tabs=""
+slug=""
+result=""
+files=()
+projects_root="${DENBOX_ORACLE_PROJECTS_ROOT:-/home/owner/Projects}"
+state_root="${DENBOX_ORACLE_STATE_ROOT:-/home/owner/.local/state/denbox-v3}"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --model)
+      model="${2:-}"; shift 2 ;;
+    --thinking-time)
+      thinking_time="${2:-}"; shift 2 ;;
+    --model-strategy)
+      model_strategy="${2:-}"; shift 2 ;;
+    --max-concurrent-tabs)
+      max_concurrent_tabs="${2:-}"; shift 2 ;;
+    --slug)
+      slug="${2:-}"; shift 2 ;;
+    --result)
+      result="${2:-}"; shift 2 ;;
+    --file)
+      files+=("${2:-}"); shift 2 ;;
+    --help|-h)
+      usage; exit 0 ;;
+    *)
+      printf 'Unknown Oracle runner option: %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+[[ "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$ ]] || {
+  echo "Oracle model alias is invalid." >&2
+  exit 2
+}
+case "$thinking_time" in
+  light|standard|extended|extra-high|heavy) ;;
+  *) echo "Oracle thinking level is invalid." >&2; exit 2 ;;
+esac
+case "$model_strategy" in
+  select|current) ;;
+  *) echo "Oracle model strategy is invalid." >&2; exit 2 ;;
+esac
+case "$max_concurrent_tabs" in
+  1|2) ;;
+  *) echo "Oracle supports one or two Denbox browser slots." >&2; exit 2 ;;
+esac
+[[ "$slug" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$ ]] || {
+  echo "Oracle slug is invalid." >&2
+  exit 2
+}
+[[ "$projects_root" == /* && "$state_root" == /* ]] || {
+  echo "Oracle runner roots must be absolute paths." >&2
+  exit 2
+}
+[[ -n "$result" && "$result" == "$state_root"/jobs/* ]] || {
+  echo "Oracle result must remain inside the Denbox job state directory." >&2
+  exit 2
+}
+(( ${#files[@]} >= 1 && ${#files[@]} <= 64 )) || {
+  echo "Oracle requires 1-64 exact files." >&2
+  exit 2
+}
+for file in "${files[@]}"; do
+  [[ -f "$file" && "$file" == "$projects_root"/* ]] || {
+    echo "Oracle files must be regular project files." >&2
+    exit 2
+  }
+done
+
+oracle_bin="${DENBOX_ORACLE_BINARY:-/home/owner/bin/oracle}"
+[[ -x "$oracle_bin" ]] || {
+  echo "Oracle 0.18.0 is not installed at $oracle_bin." >&2
+  exit 2
+}
+
+unset OPENAI_API_KEY OPENAI_BASE_URL AZURE_OPENAI_API_KEY AZURE_OPENAI_ENDPOINT
+export ORACLE_BROWSER_PROFILE_DIR="${ORACLE_BROWSER_PROFILE_DIR:-/home/owner/.oracle/browser-profile}"
+export ORACLE_BROWSER_MAX_CONCURRENT_TABS="$max_concurrent_tabs"
+
+argv=(
+  "$oracle_bin"
+  --engine browser
+  --browser-manual-login
+  --browser-headless
+  --browser-model-strategy "$model_strategy"
+  --model "$model"
+  --browser-thinking-time "$thinking_time"
+  --browser-max-concurrent-tabs "$max_concurrent_tabs"
+  --browser-profile-lock-timeout 10m
+  --browser-auto-reattach-delay 5s
+  --browser-auto-reattach-interval 3s
+  --browser-auto-reattach-timeout 60s
+  --browser-timeout 60m
+  --browser-research off
+  --browser-archive never
+  --browser-attachments auto
+  --wait
+  --slug "$slug"
+  --write-output "$result"
+  --prompt -
+)
+for file in "${files[@]}"; do
+  argv+=(--file "$file")
+done
+
+exec "${argv[@]}"

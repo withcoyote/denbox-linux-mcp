@@ -1,0 +1,90 @@
+schema_version: 1
+updated: 2026-12-21
+
+machine:
+  canonical_home: /home/owner
+  projects_root: /home/owner/Projects
+  active_root: /home/owner/Projects/active
+  worktrees_root: /home/owner/Projects/worktrees
+  scratch_root: /home/owner/Projects/scratch
+  artifacts_root: /home/owner/Projects/artifacts
+
+approval_defaults:
+  local_read: routine
+  local_edit: routine
+  local_build_test: routine
+  local_commit: routine
+  remote_push: explicit
+  pull_request_merge: explicit
+  public_deploy: explicit
+  dns_or_provider_change: explicit
+  database_mutation: explicit
+  credential_or_identity_change: explicit
+  irreversible_delete: explicit
+
+projects:
+  denbox:
+    name: Denbox
+    status: active
+    priority: 1
+    path: /home/owner/Projects/active/Denbox
+    summary: Versioned control plane for the owner's AI workstation and ChatGPT MCP connection.
+    authority:
+      - AGENTS.md
+      - docs/ARCHITECTURE.md
+    commands:
+      verify: ./scripts/verify.sh
+      acceptance: ./scripts/verify-acceptance.sh
+      install: ./scripts/install.sh
+      live_smoke: ./.venv/bin/python scripts/smoke-live.py
+    ports:
+      mcp_gateway:
+        host: 127.0.0.1
+        port: 8775
+        exposure: loopback
+    repositories:
+      control-plane:
+        path: /home/owner/Projects/active/Denbox
+        default_branch: main
+        writable: true
+    approvals:
+      service_install: explicit
+      transport_switch: explicit
+
+  sample:
+    name: Sample
+    status: active
+    priority: 1
+    path: /home/owner/Projects/active/Sample
+    summary: Example multi-repository product workspace.
+    authority:
+      - sample-web/PRODUCT.md
+      - sample-web/ARCHITECTURE.md
+      - sample-web/CONTEXT.md
+      - sample-web/AGENTS.md
+      - sample-web/docs/agents/sample-orchestrator/SKILL.md
+      - sample-web/docs/STATUS.md
+      - sample-web/docs/BACKLOG.md
+      - sample-web/docs/HANDOFF.md
+    handoff: sample-web/docs/HANDOFF.md
+    commands:
+      workspace_check: cd sample-web && npm run workspace:check
+      branch_audit: cd sample-web && npm run workspace:branches
+    repositories:
+      sample-web:
+        path: /home/owner/Projects/active/Sample/sample-web
+        github: example/sample-web
+        default_branch: main
+        writable: true
+      sample-lib:
+        path: /home/owner/Projects/active/Sample/sample-lib
+        github: example/sample-lib
+        default_branch: main
+        writable: conditional
+      sample-lab:
+        path: /home/owner/Projects/active/Sample/sample-lab
+        default_branch: main
+        writable: true
+    approvals:
+      deploy: explicit
+      provider_or_database_change: explicit

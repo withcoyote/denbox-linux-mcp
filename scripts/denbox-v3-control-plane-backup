@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+REPO="${DENBOX_BACKUP_REPO:-/home/owner/Projects/active/Denbox}"
+BACKUP_ROOT="${DENBOX_BACKUP_ROOT:-/var/backups/denbox-v3-control-plane}"
+STATUS_PATH="${DENBOX_BACKUP_STATUS_PATH:-/var/lib/denbox-v3-backup/latest.json}"
+SYSTEMD_ROOT="${DENBOX_BACKUP_SYSTEMD_ROOT:-/etc/systemd/system}"
+STAMP="${DENBOX_BACKUP_STAMP:-$(date -u +%Y%m%dT%H%M%SZ)}"
+STAGING="${BACKUP_ROOT}/.staging-${STAMP}-$$"
+DEST="${BACKUP_ROOT}/daily/${STAMP}"
+
+cleanup() {
+  rm -rf -- "$STAGING"
+}
+trap cleanup EXIT
+
+[[ -d "$REPO/.git" || -f "$REPO/.git" ]] || { echo "Denbox repository is unavailable: $REPO" >&2; exit 1; }
+install -d -m 0700 "$BACKUP_ROOT" "$BACKUP_ROOT/daily"
+exec 9>"$BACKUP_ROOT/backup.lock"
+flock -n 9 || { echo "another Denbox control-plane backup is running" >&2; exit 75; }
+[[ ! -e "$DEST" ]] || { echo "backup destination already exists: $DEST" >&2; exit 1; }
+install -d -m 0700 "$STAGING" "$STAGING/systemd"
+
+GIT=(/usr/bin/git -c "safe.directory=$REPO" -C "$REPO")
+GIT_HEAD="$("${GIT[@]}" rev-parse HEAD)"
+GIT_STATUS="$("${GIT[@]}" status --porcelain=v1 --branch)"
+WORKING_TREE_CLEAN=true
+if [[ -n "$(printf "%s\n" "$GIT_STATUS" | tail -n +2)" ]]; then
+  WORKING_TREE_CLEAN=false
+fi
+
+"${GIT[@]}" bundle create "$STAGING/denbox-all-refs.bundle" --all
+"${GIT[@]}" bundle verify "$STAGING/denbox-all-refs.bundle" >"$STAGING/bundle-verification.txt" 2>&1
+printf "%s\n" "$GIT_STATUS" >"$STAGING/git-status.txt"
+
+for unit in \
+  denbox-v3-tmux.service \
+  denbox-v3-owner.service \
+  denbox-v3-gateway.service \
+  denbox-v3-openai-tunnel.service \
+  denbox-admin-broker.service \
+  denbox-v3-alpha.target \
+  denbox-v3-control-plane-backup.service \
+  denbox-v3-control-plane-backup.timer
+do
+  if [[ -f "$SYSTEMD_ROOT/$unit" ]]; then
+    install -m 0600 "$SYSTEMD_ROOT/$unit" "$STAGING/systemd/$unit"
+  fi
+done
+
+if [[ -f /var/lib/denbox-v3/install-receipt.json ]]; then
+  install -m 0600 /var/lib/denbox-v3/install-receipt.json "$STAGING/install-receipt.json"
+fi
+
+BUNDLE_SHA256="$(sha256sum "$STAGING/denbox-all-refs.bundle" | awk '{print $1}')"
+/usr/bin/python3 - "$STAGING/manifest.json" "$STAMP" "$DEST" "$GIT_HEAD" "$WORKING_TREE_CLEAN" "$BUNDLE_SHA256" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path, created_at, backup_path, git_head, clean, bundle_sha256 = sys.argv[1:]
+payload = {
+    "schema": "denbox.control-plane-backup.v1",
+    "status": "completed",
+    "created_at": created_at,
+    "backup_path": backup_path,
+    "git_head": git_head,
+    "working_tree_clean": clean == "true",
+    "bundle_sha256": bundle_sha256,
+    "scope": "committed Denbox Git refs, unit definitions, and install receipt; no credentials or project data",
+}
+Path(path).write_text(json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+PY
+
+(
+  cd "$STAGING"
+  find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum
+) >"$STAGING/SHA256SUMS"
+LEDGER_SHA256="$(sha256sum "$STAGING/SHA256SUMS" | awk '{print $1}')"
+
+mv "$STAGING" "$DEST"
+install -d -m 0755 "$(dirname "$STATUS_PATH")"
+STATUS_TMP="${STATUS_PATH}.tmp.$$"
+/usr/bin/python3 - "$STATUS_TMP" "$STAMP" "$DEST" "$GIT_HEAD" "$WORKING_TREE_CLEAN" "$BUNDLE_SHA256" "$LEDGER_SHA256" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path, created_at, backup_path, git_head, clean, bundle_sha256, ledger_sha256 = sys.argv[1:]
+payload = {
+    "schema": "denbox.control-plane-backup-status.v1",
+    "status": "completed",
+    "created_at": created_at,
+    "backup_path": backup_path,
+    "git_head": git_head,
+    "working_tree_clean": clean == "true",
+    "bundle_sha256": bundle_sha256,
+    "checksum_ledger_sha256": ledger_sha256,
+}
+Path(path).write_text(json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+PY
+chmod 0644 "$STATUS_TMP"
+mv "$STATUS_TMP" "$STATUS_PATH"
+trap - EXIT
+printf "%s\n" "$DEST"

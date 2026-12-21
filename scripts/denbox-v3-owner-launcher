@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+release="$(readlink -f /opt/denbox-v3/current)"
+metadata="$release/release-metadata.json"
+[[ -f "$metadata" ]] || { echo "Denbox release metadata is missing: $metadata" >&2; exit 1; }
+commit="$(/usr/bin/python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$metadata")"
+[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo 'Denbox release commit is invalid' >&2; exit 1; }
+export DENBOX_V3_BUILD_COMMIT="$commit"
+export PYTHONPATH="$release/src${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONDONTWRITEBYTECODE=1
+exec "$release/.venv/bin/python" -m denbox_v3.owner "$@"

@@ -1,0 +1,41 @@
+[Unit]
+Description=On-demand managed Chrome for ChatGPT Pro Codex
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+UMask=0077
+Environment=HOME=/home/owner
+Environment=CHROME_USER_DATA_DIR=/home/owner/.chatgpt-pro-codex/chrome-profile
+ExecStartPre=/usr/bin/mkdir -p /home/owner/.chatgpt-pro-codex/chrome-profile
+ExecStartPre=/usr/bin/rm -f /home/owner/.chatgpt-pro-codex/chrome-profile/DevToolsActivePort
+ExecStart=/opt/google/chrome/chrome --remote-debugging-address=127.0.0.1 --remote-debugging-port=0 --user-data-dir=/home/owner/.chatgpt-pro-codex/chrome-profile --no-first-run --no-default-browser-check --disable-default-apps --disable-popup-blocking --window-size=1320,920 --headless=new --noerrdialogs --ozone-platform=headless --ozone-override-screen-size=800,600 --use-angle=swiftshader-webgl https://chatgpt.com/
+Restart=on-failure
+RestartSec=2
+RuntimeMaxSec=6h
+TimeoutStopSec=20
+KillMode=mixed
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/owner/.chatgpt-pro-codex
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+TasksMax=256
+MemoryHigh=1500M
+MemoryMax=2500M
+MemorySwapMax=1G
+CPUQuota=300%
+
+[Install]
+# Deliberately not enabled: /home/owner/.local/bin/chatgpt-pro starts it on demand.

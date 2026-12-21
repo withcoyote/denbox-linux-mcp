@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Denbox image preview</title>
+  <style>
+    :root{color-scheme:light dark;font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    *{box-sizing:border-box}
+    body{margin:0;background:transparent;color:CanvasText}
+    main{display:grid;gap:12px;padding:14px;border:1px solid color-mix(in srgb,CanvasText 16%,transparent);border-radius:14px;background:Canvas}
+    h1{font-size:16px;line-height:1.3;margin:0}
+    .subtle{font-size:13px;line-height:1.45;opacity:.72;margin:4px 0 0}
+    figure{margin:0;display:none;overflow:hidden;border-radius:10px;border:1px solid color-mix(in srgb,CanvasText 12%,transparent);background:color-mix(in srgb,CanvasText 4%,Canvas)}
+    img{display:block;width:100%;height:auto;max-height:720px;object-fit:contain}
+    .notice{margin:0;font-size:13px;line-height:1.45}
+    .delivery{display:flex;align-items:center;gap:8px;font-size:12px;line-height:1.4;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,CanvasText 6%,Canvas)}
+    .dot{width:9px;height:9px;border-radius:999px;background:#9a6700;flex:0 0 auto}
+    .delivery.ready .dot{background:#1a7f37}
+    .delivery.error .dot{background:#cf222e}
+    details{font-size:12px}
+    summary{cursor:pointer;font-weight:600}
+    dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 10px;margin:9px 0 0}
+    dt{opacity:.64}
+    dd{margin:0;overflow-wrap:anywhere}
+    .actions{display:flex;flex-wrap:wrap;gap:8px}
+    button{min-height:44px;font:inherit;padding:8px 12px;border-radius:9px;border:1px solid color-mix(in srgb,CanvasText 18%,transparent);background:color-mix(in srgb,CanvasText 7%,Canvas);color:inherit;cursor:pointer}
+    button.primary{background:CanvasText;color:Canvas}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    #action-status{min-height:18px;margin:0;font-size:12px;line-height:1.4;opacity:.72}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1 id="title">Image preview</h1>
+      <p class="subtle" id="summary">Waiting for the image.</p>
+    </header>
+    <div class="delivery" id="delivery" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="delivery-text">Waiting for image payload.</span></div>
+    <figure id="figure"><img id="image" alt=""></figure>
+    <p class="notice">This frozen copy will not update after new edits.</p>
+    <details>
+      <summary>Details</summary>
+      <dl id="details"></dl>
+    </details>
+    <div class="actions">
+      <button class="primary" id="review" type="button" disabled>Review image</button>
+      <button id="expand" type="button">Expand</button>
+    </div>
+    <p id="action-status" role="status" aria-live="polite"></p>
+  </main>
+  <script type="module">
+    const titleEl=document.querySelector("#title");
+    const summaryEl=document.querySelector("#summary");
+    const deliveryEl=document.querySelector("#delivery");
+    const deliveryTextEl=document.querySelector("#delivery-text");
+    const figureEl=document.querySelector("#figure");
+    const imageEl=document.querySelector("#image");
+    const detailsEl=document.querySelector("#details");
+    const reviewEl=document.querySelector("#review");
+    const expandEl=document.querySelector("#expand");
+    const actionStatusEl=document.querySelector("#action-status");
+    let output=window.openai?.toolOutput??null;
+    let responseMeta=window.openai?.toolResponseMetadata??null;
+    let hostContext={};
+    let rpcId=0;
+    const pending=new Map();
+
+    const notify=(method,params)=>window.parent.postMessage({jsonrpc:"2.0",method,params},"*");
+    const request=(method,params,timeoutMs=6000)=>new Promise((resolve,reject)=>{
+      const id=++rpcId;
+      const timeout=setTimeout(()=>{
+        pending.delete(id);
+        reject(new Error(method+" timed out"));
+      },timeoutMs);
+      pending.set(id,{resolve,reject,timeout});
+      window.parent.postMessage({jsonrpc:"2.0",id,method,params},"*");
+    });
+    const envelope=()=>responseMeta?.mcp_tool_result??responseMeta?.call_tool_result??responseMeta??{};
+    const structured=()=>output??envelope()?.structuredContent??envelope()?.structured_content??{};
+    const privateViewer=()=>responseMeta?.["denbox/viewer"]
+      ??responseMeta?._meta?.["denbox/viewer"]
+      ??responseMeta?.mcp_tool_result?._meta?.["denbox/viewer"]
+      ??responseMeta?.call_tool_result?._meta?.["denbox/viewer"]
+      ??{};
+    const viewData=()=>{
+      const data=structured()??{};
+      const privateData=privateViewer()??{};
+      const artifact=privateData.artifact??{};
+      const publicArtifact=data.artifact??{};
+      const viewer={...(data.viewer??{}),...privateData};
+      return {
+        data,
+        artifact,
+        viewer,
+        name:data.name??publicArtifact.name??artifact.name,
+        sha:data.sha256??publicArtifact.sha256??artifact.sha256,
+        mime:publicArtifact.mime??artifact.mime,
+        size:data.size??publicArtifact.size,
+        privacy:data.privacy??viewer.privacy,
+        delivery:data.preview_delivery??viewer.preview_delivery??{}
+      };
+    };
+    const addDetail=(label,value)=>{
+      if(value===undefined||value===null||value==="")return;
+      const dt=document.createElement("dt");dt.textContent=label;
+      const dd=document.createElement("dd");dd.textContent=String(value);
+      detailsEl.append(dt,dd);
+    };
+    const setActionStatus=(message)=>{actionStatusEl.textContent=message;};
+    const reportSize=()=>{
+      const height=Math.ceil(document.documentElement.scrollHeight);
+      const width=Math.ceil(document.documentElement.getBoundingClientRect().width);
+      notify("ui/notifications/size-changed",{width,height});
+      if(window.openai?.notifyIntrinsicHeight)window.openai.notifyIntrinsicHeight(height);
+    };
+    const render=()=>{
+      const {data,artifact,viewer,name,sha,size,privacy,delivery}=viewData();
+      titleEl.textContent=viewer.title??name??"Image preview";
+      summaryEl.textContent=data.presented===false
+        ? (data.reason??"The image is not available.")
+        : "Saved copy from Denbox.";
+      detailsEl.replaceChildren();
+      addDetail("File",name);
+      addDetail("SHA-256",sha);
+      addDetail("Size",size);
+      addDetail("Privacy",privacy);
+      addDetail("Revision",viewer.revision);
+      addDetail("Card",delivery.card_version??viewer.card_version);
+      addDetail("Prepared",delivery.prepared_at??viewer.prepared_at);
+      addDetail("Resource",delivery.resource_uri);
+      addDetail("Host mount",delivery.host_mount_status);
+      const hasPrivateImage=Boolean(artifact.data&&artifact.mime?.startsWith("image/"));
+      if(hasPrivateImage){
+        imageEl.src="data:"+artifact.mime+";base64,"+artifact.data;
+        imageEl.alt=viewer.alt??name??"Image from Denbox";
+        figureEl.style.display="block";
+        deliveryEl.className="delivery ready";
+        deliveryTextEl.textContent="Image payload received by the preview card.";
+      }else{
+        imageEl.removeAttribute("src");
+        figureEl.style.display="none";
+        deliveryEl.className=data.presented===false?"delivery error":"delivery";
+        deliveryTextEl.textContent=data.presented===false
+          ? (data.reason??"Denbox did not present this image.")
+          : "Denbox prepared an inline fallback, but this card has not received its private image payload.";
+      }
+      reviewEl.disabled=!sha||!hasPrivateImage;
+      const available=hostContext.availableDisplayModes;
+      const canExpand=Array.isArray(available)
+        ? available.includes("fullscreen")
+        : Boolean(window.openai?.requestDisplayMode);
+      expandEl.hidden=!canExpand;
+      requestAnimationFrame(reportSize);
+    };
+
+    window.addEventListener("message",(event)=>{
+      if(event.source!==window.parent)return;
+      const message=event.data;
+      if(!message||message.jsonrpc!=="2.0")return;
+      if(message.id!==undefined&&pending.has(message.id)){
+        const item=pending.get(message.id);
+        pending.delete(message.id);
+        clearTimeout(item.timeout);
+        message.error?item.reject(message.error):item.resolve(message.result);
+        return;
+      }
+      if(message.method==="ui/notifications/tool-result"){
+        output=message.params?.structuredContent??output;
+        responseMeta=message.params?._meta??responseMeta;
+        render();
+      }
+      if(message.method==="ui/notifications/host-context-changed"){
+        hostContext={...hostContext,...(message.params??{})};
+        render();
+      }
+    },{passive:true});
+
+    window.addEventListener("openai:set_globals",(event)=>{
+      const globals=event.detail?.globals??{};
+      if(globals.toolOutput!==undefined)output=globals.toolOutput;
+      if(globals.toolResponseMetadata!==undefined)responseMeta=globals.toolResponseMetadata;
+      render();
+    },{passive:true});
+
+    const bridgeReady=request("ui/initialize",{
+      appInfo:{name:"denbox-image-preview",version:"3.0.0"},
+      appCapabilities:{availableDisplayModes:["inline","fullscreen"]},
+      protocolVersion:"2026-01-26"
+    }).then((result)=>{
+      hostContext=result?.hostContext??{};
+      notify("ui/notifications/initialized",{});
+      render();
+      return result;
+    }).catch(()=>{
+      render();
+      return null;
+    });
+
+    reviewEl.addEventListener("click",async()=>{
+      const {viewer,name,sha}=viewData();
+      if(!sha)return;
+      reviewEl.disabled=true;
+      setActionStatus("Starting review.");
+      const label=viewer.title??name??"this image";
+      const prompt="Review the exact image shown in this Denbox preview: "+label+". SHA-256: "+sha+". Report clear visual problems and useful improvements. Do not change files unless I ask.";
+      await bridgeReady;
+      try{
+        const result=await request("ui/message",{
+          role:"user",
+          content:[{type:"text",text:prompt}]
+        });
+        if(result?.isError)throw new Error("Message was not accepted");
+        setActionStatus("Review request sent.");
+      }catch{
+        try{
+          if(!window.openai?.sendFollowUpMessage)throw new Error("No message bridge");
+          await window.openai.sendFollowUpMessage({prompt,scrollToBottom:true});
+          setActionStatus("Review request sent.");
+        }catch{
+          setActionStatus("ChatGPT could not start the review.");
+        }
+      }finally{
+        const current=viewData();
+        reviewEl.disabled=!current.sha||!current.artifact?.data;
+        requestAnimationFrame(reportSize);
+      }
+    });
+
+    expandEl.addEventListener("click",async()=>{
+      setActionStatus("Opening full screen.");
+      await bridgeReady;
+      try{
+        const available=hostContext.availableDisplayModes;
+        let result;
+        if(Array.isArray(available)){
+          if(!available.includes("fullscreen"))throw new Error("unsupported");
+          result=await request("ui/request-display-mode",{mode:"fullscreen"});
+        }else if(window.openai?.requestDisplayMode){
+          result=await window.openai.requestDisplayMode({mode:"fullscreen"});
+        }else{
+          throw new Error("unsupported");
+        }
+        const actual=result?.mode??window.openai?.displayMode??hostContext.displayMode;
+        if(actual&&actual!=="fullscreen"){
+          setActionStatus("Full screen is not available here.");
+        }else if(actual==="fullscreen"){
+          setActionStatus("Full screen is open.");
+        }else{
+          setActionStatus("Full screen requested.");
+        }
+      }catch{
+        setActionStatus("Full screen is not available here.");
+      }
+    });
+
+    if("ResizeObserver" in window)new ResizeObserver(reportSize).observe(document.documentElement);
+    render();
+  </script>
+</body>
+</html>

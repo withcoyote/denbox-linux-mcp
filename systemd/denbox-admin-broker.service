@@ -1,0 +1,33 @@
+[Unit]
+Description=Denbox v3 audited administration broker
+After=network.target
+
+[Service]
+Type=simple
+User=root
+Group=denbox-broker
+UMask=0007
+RuntimeDirectory=denbox-admin-broker
+RuntimeDirectoryMode=0750
+Environment=DENBOX_ADMIN_SOCKET=/run/denbox-admin-broker/admin.sock
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=DENBOX_PROXY=http://127.77.77.1:8888
+ExecStart=/usr/bin/python3 /opt/denbox-v3/current/src/denbox_v3/admin_broker.py
+Restart=on-failure
+RestartSec=2
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=false
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+IPAddressDeny=any
+IPAddressAllow=127.77.77.1/32
+IPAddressAllow=127.0.0.0/8
+MemoryMax=1G
+CPUQuota=200%
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily Denbox v3 control-plane backup
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=24h
+RandomizedDelaySec=30min
+Persistent=true
+Unit=denbox-v3-control-plane-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+STATE_ROOT="${DENBOX_V3_STATE_ROOT:-${HOME:-/home/owner}/.local/state/denbox-v3}"
+STATE_DIR="$STATE_ROOT/managed-browsers/chatgpt-pro"
+SERVICE="chatgpt-pro-chrome.service"
+IDLE_SECONDS="${CHATGPT_PRO_BROWSER_IDLE_SECONDS:-900}"
+mkdir -p -m 0700 "$STATE_DIR"
+exec 9>"$STATE_DIR/use.lock"
+flock -n 9 || exit 0
+[[ "$(systemctl --user show "$SERVICE" -p ActiveState --value 2>/dev/null || true)" == active ]] || exit 0
+last="$(python3 - "$STATE_DIR/last-use.json" <<'PY'
+import json,sys
+from pathlib import Path
+try: print(int(json.loads(Path(sys.argv[1]).read_text()).get("used_at_epoch",0)))
+except Exception: print(0)
+PY
+)"
+now="$(date +%s)"
+if (( last <= 0 )); then
+  started="$(systemctl --user show "$SERVICE" -p ActiveEnterTimestampMonotonic --value 2>/dev/null || echo 0)"
+  uptime_us="$(cut -d. -f1 /proc/uptime)000000"
+  if [[ "$started" =~ ^[0-9]+$ && "$uptime_us" =~ ^[0-9]+$ ]]; then
+    age=$(( (uptime_us-started)/1000000 ))
+  else
+    age=0
+  fi
+else
+  age=$(( now-last ))
+fi
+if (( age >= IDLE_SECONDS )); then
+  systemctl --user stop "$SERVICE"
+fi

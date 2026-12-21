@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -z "${DENBOX_DESKTOP_COMMANDER_HOME:-}" ]]; then
+  echo "desktop-commander-local must be launched by the Denbox owner adapter" >&2
+  exit 64
+fi
+node_bin="${DENBOX_DESKTOP_COMMANDER_NODE:-}"
+if [[ -z "$node_bin" || "$node_bin" != /* || ! -x "$node_bin" ]]; then
+  echo "desktop-commander-local requires a validated Node.js executable from the Denbox owner adapter" >&2
+  exit 69
+fi
+export HOME="$DENBOX_DESKTOP_COMMANDER_HOME"
+export DESKTOP_COMMANDER_DISABLE_TELEMETRY=1
+export NODE_USE_ENV_PROXY=1
+exec "$node_bin" "$ROOT/integrations/desktop-commander/node_modules/@wonderwhy-er/desktop-commander/dist/index.js" --no-onboarding

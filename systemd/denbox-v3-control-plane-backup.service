@@ -1,0 +1,28 @@
+[Unit]
+Description=Back up the committed Denbox v3 control plane
+After=local-fs.target
+ConditionPathExists=/home/owner/Projects/active/Denbox/.git
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/local/bin/denbox-v3-control-plane-backup
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/backups /var/lib/denbox-v3-backup
+StateDirectory=denbox-v3-backup
+StateDirectoryMode=0755
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictRealtime=yes

@@ -1,0 +1,58 @@
+[Unit]
+Description=OpenAI Secure MCP Tunnel to Denbox v3
+Documentation=https://developers.openai.com/api/docs/guides/secure-mcp-tunnels
+After=network-online.target denbox-v3-gateway.service
+Wants=network-online.target
+Requires=denbox-v3-gateway.service
+
+[Service]
+Type=simple
+User=owner
+Group=chatgpt-mcp-access
+WorkingDirectory=/home/owner
+Environment=HOME=/home/owner
+Environment=XDG_CONFIG_HOME=/home/owner/.config
+Environment=HTTP_PROXY=http://127.77.77.1:8888
+Environment=HTTPS_PROXY=http://127.77.77.1:8888
+Environment=http_proxy=http://127.77.77.1:8888
+Environment=https_proxy=http://127.77.77.1:8888
+Environment=NO_PROXY=127.0.0.1,localhost
+Environment=no_proxy=127.0.0.1,localhost
+LoadCredentialEncrypted=denbox-v3-openai-control-plane-api-key
+ExecStartPre=/usr/bin/python3 /usr/local/bin/denbox-v3-wait-gateway --host 127.0.0.1 --port 8775 --timeout 30
+ExecStart=/home/owner/.local/bin/tunnel-client run --profile denbox-v3-openai --control-plane.api-key=file:%d/denbox-v3-openai-control-plane-api-key
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1
+IPAddressAllow=127.77.77.1
+RestrictNamespaces=yes
+SystemCallFilter=~@clock @cpu-emulation @debug @module @mount @obsolete @privileged @raw-io @reboot @resources @swap
+SystemCallArchitectures=native
+TasksMax=64
+MemoryMax=256M
+CPUQuota=100%
+
+[Install]
+WantedBy=multi-user.target

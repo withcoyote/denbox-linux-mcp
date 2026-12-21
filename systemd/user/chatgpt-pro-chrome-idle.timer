@@ -1,0 +1,12 @@
+[Unit]
+Description=Check managed ChatGPT Pro Chrome idle lifetime
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=15s
+Persistent=true
+Unit=chatgpt-pro-chrome-idle.service
+
+[Install]
+WantedBy=timers.target

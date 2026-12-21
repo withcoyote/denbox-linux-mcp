@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+socket=/run/denbox-v3-tmux/tmux.sock
+session=th-keeper
+
+if ! /usr/bin/tmux -S "$socket" has-session -t "$session" 2>/dev/null; then
+  /usr/bin/rm -f "$socket"
+  /usr/bin/tmux -S "$socket" new-session -d -s "$session" /bin/sleep infinity
+fi
+
+while /usr/bin/tmux -S "$socket" has-session -t "$session" 2>/dev/null; do
+  /usr/bin/sleep 5
+done
+
+exit 1

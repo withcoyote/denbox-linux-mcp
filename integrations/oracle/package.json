@@ -1,0 +1,19 @@
+{
+  "name": "denbox-oracle-adapter",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Pinned optional Oracle CLI dependency for Denbox v3.",
+  "license": "MIT",
+  "author": "Miles Dahmann",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/withcoyote/denbox-linux-mcp.git",
+    "directory": "integrations/oracle"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@steipete/oracle": "0.18.0"
+  }
+}

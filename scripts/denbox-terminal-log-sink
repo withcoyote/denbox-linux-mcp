@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Bound one tmux terminal transcript while preserving its beginning and latest tail."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import BinaryIO
+
+CHUNK_BYTES = 64 * 1024
+MIN_CAP_BYTES = 1024 * 1024
+MAX_CAP_BYTES = 64 * 1024 * 1024
+HEAD_BYTES = 1024 * 1024
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def read_json(path: Path) -> dict[str, object]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def atomic_json(path: Path, payload: dict[str, object]) -> None:
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, sort_keys=True, separators=(",", ":"))
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def open_append(path: Path) -> BinaryIO:
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    descriptor = os.open(path, flags, 0o600)
+    return os.fdopen(descriptor, "ab", buffering=0)
+
+
+def compact(log_path: Path, receipt_path: Path, cap_bytes: int) -> None:
+    if log_path.is_symlink() or not log_path.is_file():
+        raise RuntimeError("terminal transcript must remain a regular non-symlink file")
+    original_bytes = log_path.stat().st_size
+    original_sha256 = sha256_file(log_path)
+    target_retained_bytes = max(0, cap_bytes * 3 // 4)
+    head_bytes = min(HEAD_BYTES, max(0, target_retained_bytes // 4))
+    marker = (
+        "\n[DENBOX TERMINAL LOG COMPACTED: "
+        f"precompact_bytes={original_bytes} sha256={original_sha256}]\n"
+    ).encode("utf-8")
+    tail_bytes = max(0, target_retained_bytes - head_bytes - len(marker))
+    with log_path.open("rb") as source:
+        head = source.read(head_bytes)
+        source.seek(max(0, original_bytes - tail_bytes))
+        tail = source.read(tail_bytes)
+    fd, temporary = tempfile.mkstemp(prefix=".terminal-log.", dir=log_path.parent)
+    try:
+        with os.fdopen(fd, "wb") as target:
+            target.write(head)
+            target.write(marker)
+            target.write(tail)
+            target.flush()
+            os.fsync(target.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, log_path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    previous = read_json(receipt_path)
+    count = previous.get("compaction_count", 0)
+    if not isinstance(count, int):
+        count = 0
+    atomic_json(
+        receipt_path,
+        {
+            "schema": "denbox.terminal-log-compaction.v1",
+            "compaction_count": count + 1,
+            "last_compacted_at": datetime.now(UTC).isoformat(),
+            "cap_bytes": cap_bytes,
+            "precompact_bytes": original_bytes,
+            "precompact_sha256": original_sha256,
+            "retained_bytes": log_path.stat().st_size,
+            "policy": "first segment plus latest tail retained; complete pre-compaction identity preserved by SHA-256",
+        },
+    )
+
+
+def main() -> int:
+    if len(sys.argv) != 4:
+        print("usage: denbox-terminal-log-sink LOG_PATH CAP_BYTES RECEIPT_PATH", file=sys.stderr)
+        return 2
+    log_path = Path(sys.argv[1])
+    receipt_path = Path(sys.argv[3])
+    try:
+        cap_bytes = int(sys.argv[2])
+    except ValueError:
+        print("CAP_BYTES must be an integer", file=sys.stderr)
+        return 2
+    if not MIN_CAP_BYTES <= cap_bytes <= MAX_CAP_BYTES:
+        print("CAP_BYTES is outside the supported range", file=sys.stderr)
+        return 2
+    log_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if receipt_path.parent.resolve(strict=False) != log_path.parent.resolve(strict=False):
+        print("receipt must remain beside the terminal log", file=sys.stderr)
+        return 2
+    if log_path.is_symlink() or receipt_path.is_symlink():
+        print("terminal log paths may not be symbolic links", file=sys.stderr)
+        return 2
+
+    stream = open_append(log_path)
+    try:
+        while True:
+            chunk = sys.stdin.buffer.read(CHUNK_BYTES)
+            if not chunk:
+                break
+            stream.write(chunk)
+            if stream.tell() > cap_bytes:
+                stream.flush()
+                os.fsync(stream.fileno())
+                stream.close()
+                compact(log_path, receipt_path, cap_bytes)
+                stream = open_append(log_path)
+    finally:
+        if not stream.closed:
+            stream.flush()
+            os.fsync(stream.fileno())
+            stream.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

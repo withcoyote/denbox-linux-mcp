@@ -1,0 +1,41 @@
+[Unit]
+Description=Denbox v3 loopback MCP gateway
+After=network.target denbox-v3-owner.service
+Requires=denbox-v3-owner.service
+
+[Service]
+Type=simple
+User=chatgpt
+Group=chatgpt-mcp-access
+UMask=0007
+WorkingDirectory=/opt/denbox-v3/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=DENBOX_V3_OWNER_SOCKET=/run/denbox-v3-owner/owner.sock
+ExecStart=/usr/local/bin/denbox-v3-gateway --host 127.0.0.1 --port 8775 --owner-socket /run/denbox-v3-owner/owner.sock
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+ReadWritePaths=/run/denbox-v3-owner
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1
+IPAddressAllow=::1
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+TasksMax=128
+MemoryMax=1G
+CPUQuota=200%
+
+[Install]
+# Managed as part of denbox-v3-alpha.target.

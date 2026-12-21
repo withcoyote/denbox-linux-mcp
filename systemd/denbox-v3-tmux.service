@@ -1,0 +1,51 @@
+[Unit]
+Description=Denbox v3 persistent tmux host (side-by-side alpha)
+After=network.target
+Before=denbox-v3-owner.service
+
+[Service]
+Type=simple
+User=owner
+Group=chatgpt-mcp-access
+UMask=0007
+Environment=HOME=/home/owner
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=USER=owner
+Environment=LOGNAME=owner
+Environment=PATH=/home/owner/bin:/home/owner/.local/bin:/home/owner/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
+Environment=HTTP_PROXY=http://127.77.77.1:8888
+Environment=HTTPS_PROXY=http://127.77.77.1:8888
+Environment=http_proxy=http://127.77.77.1:8888
+Environment=https_proxy=http://127.77.77.1:8888
+Environment=NO_PROXY=127.0.0.1,localhost
+Environment=no_proxy=127.0.0.1,localhost
+Environment=NODE_USE_ENV_PROXY=1
+RuntimeDirectory=denbox-v3-tmux
+RuntimeDirectoryMode=0770
+StateDirectory=denbox-v3-release-staging
+StateDirectoryMode=0750
+ExecStart=/usr/local/bin/denbox-v3-tmux-host
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/owner /run/denbox-v3-tmux /var/lib/denbox-v3-release-staging
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+# Codex read-only/workspace-write use bubblewrap namespaces. This dedicated
+# the owner execution host permits them; the public MCP gateway remains restricted.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+TasksMax=512
+MemoryMax=4G
+CPUQuota=400%
+
+[Install]
+# Deliberately static during the side-by-side alpha; start explicitly after verification.

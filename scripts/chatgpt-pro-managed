@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+STATE_ROOT="${DENBOX_V3_STATE_ROOT:-${HOME:-/home/owner}/.local/state/denbox-v3}"
+STATE_DIR="$STATE_ROOT/managed-browsers/chatgpt-pro"
+PROFILE_DIR="${CHROME_USER_DATA_DIR:-${HOME:-/home/owner}/.chatgpt-pro-codex/chrome-profile}"
+PORT_FILE="$PROFILE_DIR/DevToolsActivePort"
+SERVICE="chatgpt-pro-chrome.service"
+mkdir -p -m 0700 "$STATE_DIR"
+
+find_plugin() {
+  if [[ -n "${CHATGPT_PRO_PLUGIN_BIN:-}" && -x "${CHATGPT_PRO_PLUGIN_BIN}" ]]; then
+    printf '%s\n' "$CHATGPT_PRO_PLUGIN_BIN"
+    return
+  fi
+  local found
+  found="$({ find "${HOME:-/home/owner}/.codex/plugins/cache/codex-chatgpt-pro-plugin" -path '*/bin/chatgpt-pro' -type f -perm -u+x -print0 2>/dev/null || true; } | sort -zV | tail -z -n 1 | tr -d '\0')"
+  [[ -n "$found" && -x "$found" ]] || {
+    echo 'chatgpt-pro plugin executable is unavailable' >&2
+    exit 127
+  }
+  printf '%s\n' "$found"
+}
+
+needs_browser() {
+  local command="${1:-help}" subcommand="${2:-}"
+  case "$command" in
+    help|--help|-h|init|status|context|transcript) return 1 ;;
+    history) [[ "$subcommand" != "read" ]] ;;
+    *) return 0 ;;
+  esac
+}
+
+record_use() {
+  local phase="$1" port="${2:-}" exit_code="${3:-}"
+  PHASE="$phase" PORT="$port" EXIT_CODE="$exit_code" python3 - "$STATE_DIR/last-use.json" <<'PY'
+import json, os, sys, tempfile, time
+from datetime import UTC, datetime
+from pathlib import Path
+path=Path(sys.argv[1]); path.parent.mkdir(parents=True, exist_ok=True)
+payload={
+  "schema":"denbox.managed-browser-use.v1",
+  "phase":os.environ["PHASE"],
+  "used_at":datetime.now(UTC).isoformat(),
+  "used_at_epoch":int(time.time()),
+  "service":"chatgpt-pro-chrome.service",
+  "debugging_port":int(os.environ["PORT"]) if os.environ.get("PORT","").isdigit() else None,
+  "exit_code":int(os.environ["EXIT_CODE"]) if os.environ.get("EXIT_CODE","").lstrip("-").isdigit() else None,
+}
+fd,tmp=tempfile.mkstemp(prefix=".last-use.",dir=path.parent)
+try:
+  with os.fdopen(fd,"w",encoding="utf-8") as f:
+    json.dump(payload,f,sort_keys=True,separators=(",",":")); f.write("\n"); f.flush(); os.fsync(f.fileno())
+  os.chmod(tmp,0o600); os.replace(tmp,path)
+finally:
+  Path(tmp).unlink(missing_ok=True)
+PY
+}
+
+plugin="$(find_plugin)"
+if ! needs_browser "${1:-help}" "${2:-}"; then
+  exec "$plugin" "$@"
+fi
+
+exec 9>"$STATE_DIR/use.lock"
+flock -x 9
+systemctl --user reset-failed "$SERVICE" >/dev/null 2>&1 || true
+systemctl --user start "$SERVICE"
+
+port=""
+for _ in $(seq 1 100); do
+  if [[ -s "$PORT_FILE" ]]; then
+    candidate="$(head -n 1 "$PORT_FILE" | tr -d '[:space:]')"
+    if [[ "$candidate" =~ ^[0-9]+$ ]] && python3 - "$candidate" <<'PY'
+import json,sys,urllib.request
+port=int(sys.argv[1])
+try:
+  with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version",timeout=.3) as response:
+    payload=json.load(response)
+  raise SystemExit(0 if payload.get("webSocketDebuggerUrl") else 1)
+except Exception:
+  raise SystemExit(1)
+PY
+    then
+      port="$candidate"
+      break
+    fi
+  fi
+  sleep .1
+done
+[[ -n "$port" ]] || {
+  systemctl --user status --no-pager --full "$SERVICE" >&2 || true
+  echo 'managed ChatGPT Chrome did not expose a healthy ephemeral CDP endpoint' >&2
+  exit 1
+}
+
+export CHROME_REMOTE_DEBUGGING_PORT="$port"
+export CHROME_ALLOW_EXISTING_CDP=1
+export CHROME_USER_DATA_DIR="$PROFILE_DIR"
+record_use started "$port" ""
+set +e
+"$plugin" "$@"
+status=$?
+set -e
+record_use finished "$port" "$status"
+exit "$status"

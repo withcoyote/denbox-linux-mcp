@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ORACLE_VERSION="${ORACLE_VERSION:-0.18.0}"
+NODE24_HOME="${NODE24_HOME:-$HOME/.local/node-v24.14.1-linux-x64}"
+ORACLE_HOME="${ORACLE_HOME:-$HOME/.local/oracle-$ORACLE_VERSION}"
+ORACLE_CLI="$ORACLE_HOME/node_modules/@steipete/oracle/dist/bin/oracle-cli.js"
+
+if [[ ! -x "$NODE24_HOME/bin/node" ]]; then
+  echo "Oracle requires the pinned Node 24 runtime at: $NODE24_HOME/bin/node" >&2
+  exit 2
+fi
+
+if [[ ! -f "$ORACLE_CLI" ]]; then
+  echo "Oracle $ORACLE_VERSION is not installed at: $ORACLE_CLI" >&2
+  exit 2
+fi
+
+exec "$NODE24_HOME/bin/node" "$ORACLE_CLI" "$@"

@@ -1,0 +1,48 @@
+[Unit]
+Description=Denbox v3 owner daemon
+After=network.target denbox-v3-tmux.service denbox-admin-broker.service
+Requires=denbox-v3-tmux.service
+Wants=denbox-admin-broker.service
+
+[Service]
+Type=simple
+User=owner
+Group=chatgpt-mcp-access
+SupplementaryGroups=denbox-broker
+UMask=0007
+WorkingDirectory=/opt/denbox-v3/current
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=DENBOX_V3_OWNER_SOCKET=/run/denbox-v3-owner/owner.sock
+Environment=DENBOX_V3_TMUX_SOCKET=/run/denbox-v3-tmux/tmux.sock
+ExecStart=/usr/local/bin/denbox-v3-owner
+RuntimeDirectory=denbox-v3-owner
+RuntimeDirectoryMode=0770
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/owner /run/denbox-v3-owner /run/denbox-v3-tmux
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# Node/V8-based workstation CLIs (Pencil, dev-browser, Codex) need executable
+# JIT memory. The public gateway remains non-JIT and fully hardened.
+MemoryDenyWriteExecute=no
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+TasksMax=512
+# Warn and reclaim before the hard ceiling. Example capacity: 8 GiB; retained
+# browsers belong in terminals/jobs rather than the owner-daemon cgroup.
+MemoryHigh=5G
+MemoryMax=6G
+CPUQuota=400%
+
+[Install]
+# Managed as part of denbox-v3-alpha.target.

@@ -1,0 +1,19 @@
+{
+  "name": "denbox-desktop-commander-adapter",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Pinned local-only Desktop Commander runtime for Denbox v3; hosted relay intentionally disabled.",
+  "license": "MIT",
+  "author": "Miles Dahmann",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/withcoyote/denbox-linux-mcp.git",
+    "directory": "integrations/desktop-commander"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "@wonderwhy-er/desktop-commander": "0.3.7"
+  }
+}

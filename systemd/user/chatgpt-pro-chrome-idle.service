@@ -1,0 +1,24 @@
+[Unit]
+Description=Stop managed ChatGPT Pro Chrome after inactivity
+
+[Service]
+Type=oneshot
+Environment=CHATGPT_PRO_BROWSER_IDLE_SECONDS=900
+ExecStart=/home/owner/.local/libexec/chatgpt-pro-browser-idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/owner/.local/state/denbox-v3/managed-browsers
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+MemoryMax=64M
+TasksMax=32

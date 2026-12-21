@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Denbox Artifact Preview</title>
+  <style>
+    :root{color-scheme:light dark;font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    *{box-sizing:border-box}
+    body{margin:0;background:transparent;color:CanvasText}
+    main{display:grid;gap:12px;padding:14px;border:1px solid color-mix(in srgb,CanvasText 16%,transparent);border-radius:14px;background:Canvas}
+    header{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+    h1{font-size:16px;line-height:1.25;margin:0}
+    .subtle{font-size:12px;line-height:1.45;opacity:.72;margin:4px 0 0}
+    figure{margin:0;display:none;overflow:hidden;border-radius:10px;border:1px solid color-mix(in srgb,CanvasText 12%,transparent);background:color-mix(in srgb,CanvasText 4%,Canvas)}
+    img{display:block;width:100%;height:auto;max-height:720px;object-fit:contain}
+    dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 10px;margin:0;font-size:12px}
+    dt{opacity:.64} dd{margin:0;overflow-wrap:anywhere}
+    .actions{display:flex;flex-wrap:wrap;gap:8px}
+    button{font:inherit;padding:8px 11px;border-radius:9px;border:1px solid color-mix(in srgb,CanvasText 18%,transparent);background:color-mix(in srgb,CanvasText 7%,Canvas);color:inherit;cursor:pointer}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    .notice{padding:9px 10px;border-radius:9px;background:color-mix(in srgb,#d97706 10%,Canvas);font-size:12px;line-height:1.45}
+    #status{font-size:13px;opacity:.75}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1 id="title">Denbox artifact preview</h1>
+        <p class="subtle" id="status">Waiting for the exported artifact.</p>
+      </div>
+    </header>
+    <figure id="figure"><img id="image" alt=""></figure>
+    <dl id="details"></dl>
+    <div class="notice">This is a frozen copy exported into this chat. Later Denbox edits do not update it. Repeating the export can create duplicate ChatGPT files. Sharing the conversation can also share visible content.</div>
+    <div class="actions">
+      <button id="review" type="button" disabled>Ask ChatGPT to AutoReview</button>
+      <button id="fullscreen" type="button">Open larger</button>
+    </div>
+  </main>
+  <script type="module">
+    const titleEl=document.querySelector("#title");
+    const statusEl=document.querySelector("#status");
+    const figureEl=document.querySelector("#figure");
+    const imageEl=document.querySelector("#image");
+    const detailsEl=document.querySelector("#details");
+    const reviewEl=document.querySelector("#review");
+    const fullscreenEl=document.querySelector("#fullscreen");
+    let output=window.openai?.toolOutput??null;
+    let responseMeta=window.openai?.toolResponseMetadata??null;
+    let rpcId=0;
+    const pending=new Map();
+
+    const notify=(method,params)=>window.parent.postMessage({jsonrpc:"2.0",method,params},"*");
+    const request=(method,params)=>new Promise((resolve,reject)=>{
+      const id=++rpcId; pending.set(id,{resolve,reject});
+      window.parent.postMessage({jsonrpc:"2.0",id,method,params},"*");
+    });
+    const addDetail=(label,value)=>{
+      if(value===undefined||value===null||value==="")return;
+      const dt=document.createElement("dt");dt.textContent=label;
+      const dd=document.createElement("dd");dd.textContent=String(value);
+      detailsEl.append(dt,dd);
+    };
+    const render=()=>{
+      const viewer=output?.viewer??{};
+      const privateData=responseMeta?.["denbox/viewer"]??{};
+      const artifact=privateData.artifact??{};
+      titleEl.textContent=viewer.title??output?.name??"Denbox artifact preview";
+      statusEl.textContent=output?.presented===false
+        ? (output?.reason??"Artifact was not exported.")
+        : "Checksum-labelled snapshot from Denbox.";
+      detailsEl.replaceChildren();
+      addDetail("File",output?.name);
+      addDetail("SHA-256",output?.sha256);
+      addDetail("Size",output?.size);
+      addDetail("Privacy",output?.privacy);
+      addDetail("Revision",viewer.revision);
+      if(artifact.data&&artifact.mime?.startsWith("image/")){
+        imageEl.src="data:"+artifact.mime+";base64,"+artifact.data;
+        imageEl.alt=viewer.alt??output?.name??"Denbox exported image";
+        figureEl.style.display="block";
+      }else{
+        imageEl.removeAttribute("src");
+        figureEl.style.display="none";
+      }
+      reviewEl.disabled=!output?.sha256;
+    };
+
+    window.addEventListener("message",(event)=>{
+      if(event.source!==window.parent)return;
+      const message=event.data;
+      if(!message||message.jsonrpc!=="2.0")return;
+      if(typeof message.id==="number"){
+        const item=pending.get(message.id);if(!item)return;
+        pending.delete(message.id);
+        message.error?item.reject(message.error):item.resolve(message.result);
+        return;
+      }
+      if(message.method==="ui/notifications/tool-result"){
+        output=message.params?.structuredContent??output;
+        responseMeta=message.params?._meta??responseMeta;
+        render();
+      }
+    },{passive:true});
+
+    const bridgeReady=request("ui/initialize",{
+      appInfo:{name:"denbox-artifact-preview",version:"1.0.0"},
+      appCapabilities:{},
+      protocolVersion:"2026-01-26"
+    }).then(()=>notify("ui/notifications/initialized",{})).catch(()=>{});
+
+    reviewEl.addEventListener("click",async()=>{
+      await bridgeReady;
+      const prompt="AutoReview the exact Denbox artifact "+(output?.path??output?.name??"shown")+" at SHA-256 "+output.sha256+". Inspect only this frozen snapshot and report concrete visual issues; do not mutate anything unless I ask.";
+      if(window.openai?.sendFollowUpMessage){
+        await window.openai.sendFollowUpMessage({prompt,scrollToBottom:true});
+      }else{
+        notify("ui/message",{role:"user",content:[{type:"text",text:prompt}]});
+      }
+    });
+    fullscreenEl.addEventListener("click",async()=>{
+      if(window.openai?.requestDisplayMode)await window.openai.requestDisplayMode({mode:"fullscreen"});
+    });
+    render();
+  </script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "denbox"
+version = "3.0.0a24"
+description = "Self-hosted MCP control plane that gives ChatGPT a persistent, audited Linux workstation."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [
+  { name = "Miles Dahmann" },
+]
+keywords = ["mcp", "linux", "workstation", "chatgpt", "secure-mcp-tunnel"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+  "mcp==2.4.0",
+  "mcp-types==2.4.0",
+  "PyYAML==6.0.3",
+  "uvicorn==0.52.3",
+  "httpx2==2.18.1",
+  "cryptography==51.0.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+  "cryptography==48.0.1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
+
+[project.optional-dependencies]
+dev = []
+
+[project.urls]
+Homepage = "https://github.com/withcoyote/denbox-linux-mcp"
+Repository = "https://github.com/withcoyote/denbox-linux-mcp"
+Issues = "https://github.com/withcoyote/denbox-linux-mcp/issues"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+packages = ["denbox_v3"]
+
+[tool.setuptools.data-files]
+"share/denbox" = ["README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"]
+"share/denbox/docs" = [
+  "docs/ARCHITECTURE.md",
+  "docs/AUTOREVIEW.md",
+  "docs/DESKTOP_COMMANDER_LOCAL.md",
+  "docs/OPERATIONS.md",
+  "docs/SKILL_DISCOVERY.md",
+]
+"share/denbox/config" = ["config/projects.yaml"]
+"share/denbox/examples" = ["examples/denbox.env.example"]
+"share/denbox/src/denbox_v3/ui" = [
+  "src/denbox_v3/ui/preview-v1.html",
+  "src/denbox_v3/ui/preview-v2.html",
+  "src/denbox_v3/ui/preview-v3.html",
+]
+"share/denbox/integrations/desktop-commander" = [
+  "integrations/desktop-commander/config.json",
+  "integrations/desktop-commander/package.json",
+  "integrations/desktop-commander/package-lock.json",
+]
+"share/denbox/integrations/oracle" = [
+  "integrations/oracle/package.json",
+  "integrations/oracle/package-lock.json",
+]
+"share/denbox/scripts" = [
+  "scripts/bootstrap-desktop-commander.sh",
+  "scripts/bootstrap-oracle.sh",
+  "scripts/desktop-commander-local",
+  "scripts/oracle-cli",
+]
